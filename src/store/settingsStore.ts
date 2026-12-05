@@ -30,6 +30,9 @@ const defaultSettings: Settings = {
   dailyMotivationTime: '08:00',
   defaultReminderMinutes: 30,
   festivalRegion: undefined,
+  focusMinutes: 25,
+  shortBreakMinutes: 5,
+  longBreakMinutes: 15,
 };
 
 export const useSettingsStore = create<SettingsState>()(

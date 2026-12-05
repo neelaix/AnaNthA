@@ -137,6 +137,11 @@ export interface Settings {
   dailyMotivationTime: string;
   defaultReminderMinutes: number;
   festivalRegion?: string;
+
+  // Focus timer
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
 }
 
 export interface AppState {

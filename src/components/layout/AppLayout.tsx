@@ -5,6 +5,8 @@ import FloatingActionButton from '../tasks/FloatingActionButton';
 import TaskForm from '../tasks/TaskForm';
 import NotificationSync from '../notifications/NotificationSync';
 import ToastHost from '../ui/Toast';
+import AuroraScene from '../visuals/AuroraScene';
+import CelebrationLayer from '../celebrate/CelebrationLayer';
 import { useTaskStore } from '../../store/taskStore';
 import { useUIStore } from '../../store/uiStore';
 import { useWorkspaceStore } from '../../store/workspaceStore';
@@ -145,7 +147,9 @@ const AppLayout: React.FC<AppLayoutProps> = () => {
   const activePage = renderPage(currentPage);
 
   return (
-    <div className="flex flex-col min-h-screen bg-midnight-50 dark:bg-midnight-950">
+    <div className="relative isolate flex flex-col min-h-screen bg-midnight-50 dark:bg-midnight-950">
+      <AuroraScene />
+      <CelebrationLayer />
       {convexEnabled && <NotificationSync />}
       <Header
         onOpenTaskForm={handleOpenTaskForm}

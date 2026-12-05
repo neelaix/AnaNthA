@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { Task, Category, Priority } from '../types';
 import { emitOp, newOpId } from '../sync/opSink';
 import { toRemoteCategory, toRemoteTask } from '../sync/mapping';
+import { useCelebrationStore } from './celebrationStore';
 
 interface TaskState {
   tasks: Task[];
@@ -122,6 +123,9 @@ export const useTaskStore = create<TaskState>()(
             task: toRemoteTask(updated),
             taskId: id,
           });
+          if (updated.completed) {
+            useCelebrationStore.getState().celebrate({ kind: 'task', title: updated.title });
+          }
         }
       },
 

@@ -27,6 +27,9 @@ export async function pushPreferences(partial: Partial<Settings>): Promise<void>
     dailyMotivationTime?: string;
     defaultReminderMinutes?: number;
     festivalRegion?: string;
+    focusMinutes?: number;
+    shortBreakMinutes?: number;
+    longBreakMinutes?: number;
   } = {
     workspaceId: identity.workspaceId,
     deviceId: identity.deviceId,
@@ -54,6 +57,13 @@ export async function pushPreferences(partial: Partial<Settings>): Promise<void>
   }
   if (partial.festivalRegion !== undefined) {
     payload.festivalRegion = partial.festivalRegion;
+  }
+  if (partial.focusMinutes !== undefined) payload.focusMinutes = partial.focusMinutes;
+  if (partial.shortBreakMinutes !== undefined) {
+    payload.shortBreakMinutes = partial.shortBreakMinutes;
+  }
+  if (partial.longBreakMinutes !== undefined) {
+    payload.longBreakMinutes = partial.longBreakMinutes;
   }
 
   try {

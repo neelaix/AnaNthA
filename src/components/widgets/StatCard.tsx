@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import Card from '../ui/Card';
+import TiltCard from '../visuals/TiltCard';
 
 interface StatCardProps {
   icon: React.ReactNode;
@@ -30,9 +31,9 @@ const StatCard: React.FC<StatCardProps> = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
-      whileHover={{ y: -4 }}
     >
-      <Card variant="glass" className="p-6">
+      <TiltCard intensity={8}>
+        <Card variant="glass" className="p-6">
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm font-medium text-midnight-600 dark:text-midnight-400 mb-2">
@@ -55,7 +56,8 @@ const StatCard: React.FC<StatCardProps> = ({
             {icon}
           </motion.div>
         </div>
-      </Card>
+        </Card>
+      </TiltCard>
     </motion.div>
   );
 };

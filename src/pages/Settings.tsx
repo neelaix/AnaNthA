@@ -18,13 +18,31 @@ import {
 
 const Settings: React.FC = () => {
   const { getTasks, getCategories, importData } = useTasks();
-  const { soundEnabled, notificationsEnabled, festivalRegion, updateSettings } = useSettings();
+  const {
+    soundEnabled,
+    notificationsEnabled,
+    festivalRegion,
+    focusMinutes,
+    shortBreakMinutes,
+    longBreakMinutes,
+    updateSettings,
+  } = useSettings();
   const [exportMessage, setExportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const tasks = getTasks();
   const categories = getCategories();
+
+  const updateFocus = (patch: Partial<Record<'focusMinutes' | 'shortBreakMinutes' | 'longBreakMinutes', number>>) => {
+    const next = {
+      focusMinutes: Math.max(1, Math.min(180, Math.round(patch.focusMinutes ?? focusMinutes))),
+      shortBreakMinutes: Math.max(1, Math.min(60, Math.round(patch.shortBreakMinutes ?? shortBreakMinutes))),
+      longBreakMinutes: Math.max(1, Math.min(120, Math.round(patch.longBreakMinutes ?? longBreakMinutes))),
+    };
+    updateSettings(next);
+    void pushPreferences(next);
+  };
 
   const handleExportJSON = () => {
     try {
@@ -202,6 +220,51 @@ const Settings: React.FC = () => {
                 <option value="WB">West Bengal</option>
               </select>
             </div>
+          </div>
+        </Card>
+      </motion.div>
+
+      {/* Focus Timer */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, delay: 0.15 }}
+        className="mb-8"
+      >
+        <Card variant="glass">
+          <div className="p-6 border-b border-midnight-200 dark:border-midnight-800">
+            <h2 className="text-xl font-semibold text-midnight-900 dark:text-midnight-50">
+              Focus Timer
+            </h2>
+            <p className="text-sm text-midnight-600 dark:text-midnight-400 mt-1">
+              Set your own work and break lengths. These sync across your devices.
+            </p>
+          </div>
+          <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Input
+              label="Focus (minutes)"
+              type="number"
+              min="1"
+              max="180"
+              value={focusMinutes}
+              onChange={(e) => updateFocus({ focusMinutes: Number(e.target.value) })}
+            />
+            <Input
+              label="Short break (minutes)"
+              type="number"
+              min="1"
+              max="60"
+              value={shortBreakMinutes}
+              onChange={(e) => updateFocus({ shortBreakMinutes: Number(e.target.value) })}
+            />
+            <Input
+              label="Long break (minutes)"
+              type="number"
+              min="1"
+              max="120"
+              value={longBreakMinutes}
+              onChange={(e) => updateFocus({ longBreakMinutes: Number(e.target.value) })}
+            />
           </div>
         </Card>
       </motion.div>
