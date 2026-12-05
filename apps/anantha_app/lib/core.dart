@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
@@ -169,31 +170,227 @@ class Task {
       );
 }
 
+class CalendarEvent {
+  CalendarEvent({
+    required this.eventId,
+    required this.title,
+    this.description,
+    required this.startAt,
+    this.endAt,
+    this.allDay = false,
+    this.location,
+    this.color,
+    this.updatedAt = 0,
+    this.seq = 0,
+  });
+
+  final String eventId;
+  String title;
+  String? description;
+  DateTime startAt;
+  DateTime? endAt;
+  bool allDay;
+  String? location;
+  String? color;
+  int updatedAt;
+  int seq;
+
+  factory CalendarEvent.fromMap(Map<String, dynamic> map) => CalendarEvent(
+        eventId: map['eventId'] as String,
+        title: map['title'] as String? ?? 'Untitled',
+        description: map['description'] as String?,
+        startAt: DateTime.fromMillisecondsSinceEpoch((map['startAt'] as num).toInt()),
+        endAt: map['endAt'] == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch((map['endAt'] as num).toInt()),
+        allDay: map['allDay'] as bool? ?? false,
+        location: map['location'] as String?,
+        color: map['color'] as String?,
+        updatedAt: (map['updatedAt'] as num?)?.toInt() ?? 0,
+        seq: (map['seq'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'eventId': eventId,
+        'title': title,
+        'description': description,
+        'startAt': startAt.millisecondsSinceEpoch,
+        'endAt': endAt?.millisecondsSinceEpoch,
+        'allDay': allDay,
+        'location': location,
+        'color': color,
+        'updatedAt': updatedAt,
+        'seq': seq,
+      };
+
+  Map<String, dynamic> serverPayload() => {
+        'eventId': eventId,
+        'title': title,
+        if (description != null && description!.isNotEmpty) 'description': description,
+        'startAt': startAt.millisecondsSinceEpoch,
+        if (endAt != null) 'endAt': endAt!.millisecondsSinceEpoch,
+        'allDay': allDay,
+        if (location != null && location!.isNotEmpty) 'location': location,
+        if (color != null) 'color': color,
+        'clientUpdatedAt': DateTime.now().millisecondsSinceEpoch,
+      };
+}
+
+class Category {
+  Category({required this.categoryId, required this.name, required this.color, this.icon, this.isCustom = false});
+  final String categoryId;
+  final String name;
+  final String color;
+  final String? icon;
+  final bool isCustom;
+
+  factory Category.fromMap(Map<String, dynamic> map) => Category(
+        categoryId: map['categoryId'] as String,
+        name: map['name'] as String? ?? 'Category',
+        color: map['color'] as String? ?? '#9d88ff',
+        icon: map['icon'] as String?,
+        isCustom: map['isCustom'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'categoryId': categoryId,
+        'name': name,
+        'color': color,
+        'icon': icon,
+        'isCustom': isCustom,
+      };
+}
+
+class FestivalItem {
+  FestivalItem({required this.id, required this.name, required this.type, required this.holidayType, required this.date, this.religion});
+  final String id;
+  final String name;
+  final String type;
+  final String holidayType;
+  final DateTime date;
+  final String? religion;
+
+  factory FestivalItem.fromMap(Map<String, dynamic> map) {
+    final parts = (map['date'] as String).split('-').map(int.parse).toList();
+    return FestivalItem(
+      id: map['id'] as String,
+      name: map['name'] as String,
+      type: map['type'] as String? ?? 'observance',
+      holidayType: map['holidayType'] as String? ?? 'observance',
+      date: DateTime(parts[0], parts[1], parts[2]),
+      religion: map['religion'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'type': type,
+        'holidayType': holidayType,
+        'date': '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+        'religion': religion,
+      };
+}
+
+class FocusSession {
+  FocusSession({required this.sessionId, required this.kind, required this.startedAt, required this.plannedMinutes, required this.completed, this.taskId});
+  final String sessionId;
+  final String kind;
+  final DateTime startedAt;
+  final int plannedMinutes;
+  final bool completed;
+  final String? taskId;
+
+  factory FocusSession.fromMap(Map<String, dynamic> map) => FocusSession(
+        sessionId: map['sessionId'] as String,
+        kind: map['kind'] as String? ?? 'focus',
+        startedAt: DateTime.fromMillisecondsSinceEpoch((map['startedAt'] as num).toInt()),
+        plannedMinutes: (map['plannedMinutes'] as num?)?.toInt() ?? 0,
+        completed: map['completed'] as bool? ?? false,
+        taskId: map['taskId'] as String?,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'sessionId': sessionId,
+        'kind': kind,
+        'startedAt': startedAt.millisecondsSinceEpoch,
+        'plannedMinutes': plannedMinutes,
+        'completed': completed,
+        'taskId': taskId,
+      };
+}
+
+class ReminderItem {
+  ReminderItem({required this.reminderId, required this.taskId, required this.title, required this.fireAt});
+  final String reminderId;
+  final String taskId;
+  final String title;
+  final DateTime fireAt;
+
+  factory ReminderItem.fromMap(Map<String, dynamic> map) => ReminderItem(
+        reminderId: map['reminderId'] as String,
+        taskId: map['taskId'] as String? ?? '',
+        title: map['title'] as String? ?? 'Reminder',
+        fireAt: DateTime.fromMillisecondsSinceEpoch((map['fireAt'] as num).toInt()),
+      );
+
+  Map<String, dynamic> toMap() => {
+        'reminderId': reminderId,
+        'taskId': taskId,
+        'title': title,
+        'fireAt': fireAt.millisecondsSinceEpoch,
+      };
+}
+
 class AppState {
   AppState({
     this.identity,
     this.tasks = const [],
+    this.events = const [],
+    this.categories = const [],
+    this.festivals = const [],
+    this.focusSessions = const [],
+    this.reminders = const [],
     this.preferences = const {},
     this.online = true,
     this.busy = false,
+    this.syncing = false,
+    this.pendingOps = 0,
+    this.lastSyncedAt,
     this.error,
     this.ready = false,
   });
 
   final Identity? identity;
   final List<Task> tasks;
+  final List<CalendarEvent> events;
+  final List<Category> categories;
+  final List<FestivalItem> festivals;
+  final List<FocusSession> focusSessions;
+  final List<ReminderItem> reminders;
   final Map<String, dynamic> preferences;
   final bool online;
   final bool busy;
+  final bool syncing;
+  final int pendingOps;
+  final DateTime? lastSyncedAt;
   final String? error;
   final bool ready;
 
   AppState copyWith({
     Identity? identity,
     List<Task>? tasks,
+    List<CalendarEvent>? events,
+    List<Category>? categories,
+    List<FestivalItem>? festivals,
+    List<FocusSession>? focusSessions,
+    List<ReminderItem>? reminders,
     Map<String, dynamic>? preferences,
     bool? online,
     bool? busy,
+    bool? syncing,
+    int? pendingOps,
+    DateTime? lastSyncedAt,
     String? error,
     bool? ready,
     bool clearError = false,
@@ -201,9 +398,17 @@ class AppState {
       AppState(
         identity: identity ?? this.identity,
         tasks: tasks ?? this.tasks,
+        events: events ?? this.events,
+        categories: categories ?? this.categories,
+        festivals: festivals ?? this.festivals,
+        focusSessions: focusSessions ?? this.focusSessions,
+        reminders: reminders ?? this.reminders,
         preferences: preferences ?? this.preferences,
         online: online ?? this.online,
         busy: busy ?? this.busy,
+        syncing: syncing ?? this.syncing,
+        pendingOps: pendingOps ?? this.pendingOps,
+        lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
         error: clearError ? null : (error ?? this.error),
         ready: ready ?? this.ready,
       );
@@ -219,12 +424,51 @@ class AppController extends StateNotifier<AppState> {
   final Box local;
   final Box meta;
 
+  Timer? _pollTimer;
+  bool _refreshing = false;
+
+  List<T> _loadList<T>(String key, T Function(Map<String, dynamic>) fromMap) {
+    final raw = meta.get(key);
+    if (raw is! List) return <T>[];
+    try {
+      return raw.map((e) => fromMap((e as Map).cast<String, dynamic>())).toList();
+    } catch (_) {
+      return <T>[];
+    }
+  }
+
   Future<void> init() async {
     final identity = await _readIdentity();
-    final cached = local.values.map((e) => Task.fromMap((e as Map).cast<String, dynamic>())).toList();
-    state = state.copyWith(identity: identity, tasks: cached, ready: true);
+    final cachedTasks = local.values.map((e) => Task.fromMap((e as Map).cast<String, dynamic>())).toList();
+    state = state.copyWith(
+      identity: identity,
+      tasks: cachedTasks,
+      events: _loadList('events', CalendarEvent.fromMap),
+      categories: _loadList('categories', Category.fromMap),
+      festivals: _loadList('festivals', FestivalItem.fromMap),
+      focusSessions: _loadList('focusSessions', FocusSession.fromMap),
+      reminders: _loadList('reminders', ReminderItem.fromMap),
+      ready: true,
+    );
     if (identity == null) return;
     await refresh();
+    _startPolling();
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    if (state.identity == null) return;
+    _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (state.online && !_refreshing && state.identity != null) {
+        refresh();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   void _watchConnectivity() {
@@ -333,18 +577,22 @@ class AppController extends StateNotifier<AppState> {
 
   Future<void> refresh() async {
     final identity = state.identity;
-    if (identity == null) return;
+    if (identity == null || _refreshing) return;
+    _refreshing = true;
+    state = state.copyWith(syncing: true);
     try {
       await _flushOutbox();
       final cursor = (meta.get('cursor') as num?)?.toInt() ?? 0;
       var next = cursor;
       var hasMore = true;
       final merged = {for (final task in state.tasks) task.taskId: task};
+      final mergedEvents = {for (final event in state.events) event.eventId: event};
+      final mergedCategories = {for (final category in state.categories) category.categoryId: category};
       var guard = 0;
       while (hasMore && guard < 20) {
         guard += 1;
         final result = await api.query('sync:pull', {...identity.auth, 'cursor': next, 'limit': 100});
-        for (final raw in (result['tasks'] as List)) {
+        for (final raw in ((result['tasks'] as List?) ?? const [])) {
           final task = Task.fromMap((raw as Map).cast<String, dynamic>());
           if (task.deletedAt != null) {
             merged.remove(task.taskId);
@@ -352,16 +600,88 @@ class AppController extends StateNotifier<AppState> {
             merged[task.taskId] = task;
           }
         }
+        for (final raw in ((result['events'] as List?) ?? const [])) {
+          final map = (raw as Map).cast<String, dynamic>();
+          final event = CalendarEvent.fromMap(map);
+          if (map['deletedAt'] != null) {
+            mergedEvents.remove(event.eventId);
+          } else {
+            mergedEvents[event.eventId] = event;
+          }
+        }
+        for (final raw in ((result['categories'] as List?) ?? const [])) {
+          final map = (raw as Map).cast<String, dynamic>();
+          final category = Category.fromMap(map);
+          if (map['deletedAt'] != null) {
+            mergedCategories.remove(category.categoryId);
+          } else {
+            mergedCategories[category.categoryId] = category;
+          }
+        }
         next = (result['cursor'] as num).toInt();
         hasMore = result['hasMore'] as bool? ?? false;
       }
       meta.put('cursor', next);
-      final prefs = await api.query('preferences:get', identity.auth);
-      final tasks = merged.values.toList()..sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
-      state = state.copyWith(tasks: tasks, preferences: (prefs as Map).cast<String, dynamic>(), online: true, clearError: true);
+
+      final prefsRaw = await api.query('preferences:get', identity.auth);
+      final prefs = (prefsRaw as Map).cast<String, dynamic>();
+
+      List<FocusSession> focusSessions = state.focusSessions;
+      try {
+        final raw = await api.query('focus:list', {...identity.auth, 'limit': 200});
+        focusSessions = (raw as List).map((e) => FocusSession.fromMap((e as Map).cast<String, dynamic>())).toList();
+      } catch (_) {}
+
+      List<ReminderItem> reminders = state.reminders;
+      try {
+        final raw = await api.query('reminders:list', {...identity.auth, 'limit': 200});
+        reminders = (raw as List).map((e) => ReminderItem.fromMap((e as Map).cast<String, dynamic>())).toList();
+      } catch (_) {}
+
+      List<FestivalItem> festivals = state.festivals;
+      try {
+        final region = prefs['festivalRegion'] as String?;
+        final year = DateTime.now().year;
+        final years = [year, year + 1];
+        final collected = <FestivalItem>[];
+        for (final y in years) {
+          final args = <String, dynamic>{'year': y};
+          if (region != null && region.isNotEmpty) args['region'] = region;
+          final raw = await api.query('festivals:list', args);
+          for (final item in ((raw as Map)['festivals'] as List? ?? const [])) {
+            collected.add(FestivalItem.fromMap((item as Map).cast<String, dynamic>()));
+          }
+        }
+        festivals = collected;
+      } catch (_) {}
+
+      final tasks = merged.values.toList()
+        ..sort((a, b) => (a.deadline ?? DateTime(2100)).compareTo(b.deadline ?? DateTime(2100)));
+      final events = mergedEvents.values.toList()..sort((a, b) => a.startAt.compareTo(b.startAt));
+      state = state.copyWith(
+        tasks: tasks,
+        events: events,
+        categories: mergedCategories.values.toList(),
+        festivals: festivals,
+        focusSessions: focusSessions,
+        reminders: reminders,
+        preferences: prefs,
+        online: true,
+        syncing: false,
+        pendingOps: (meta.get('outbox') as List?)?.length ?? 0,
+        lastSyncedAt: DateTime.now(),
+        clearError: true,
+      );
       await _persist(tasks);
+      await meta.put('events', events.map((e) => e.toMap()).toList());
+      await meta.put('categories', mergedCategories.values.map((c) => c.toMap()).toList());
+      await meta.put('festivals', festivals.map((f) => f.toMap()).toList());
+      await meta.put('focusSessions', focusSessions.map((f) => f.toMap()).toList());
+      await meta.put('reminders', reminders.map((r) => r.toMap()).toList());
     } catch (error) {
-      state = state.copyWith(online: false, error: error.toString());
+      state = state.copyWith(online: false, syncing: false, error: error.toString());
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -375,7 +695,8 @@ class AppController extends StateNotifier<AppState> {
   Future<void> _enqueue(String path, Map<String, dynamic> args) async {
     final outbox = (meta.get('outbox') as List?)?.cast<Map>() ?? [];
     outbox.add({'path': path, 'args': args});
-    meta.put('outbox', outbox);
+    await meta.put('outbox', outbox);
+    state = state.copyWith(pendingOps: outbox.length);
   }
 
   Future<void> _flushOutbox() async {
@@ -391,7 +712,8 @@ class AppController extends StateNotifier<AppState> {
         remaining.add(item);
       }
     }
-    meta.put('outbox', remaining);
+    await meta.put('outbox', remaining);
+    state = state.copyWith(pendingOps: remaining.length);
   }
 
   Future<void> saveTask(Task task) async {
@@ -445,6 +767,41 @@ class AppController extends StateNotifier<AppState> {
       await api.mutation('tasks:remove', {...identity.auth, 'taskId': task.taskId});
     } catch (_) {
       await _enqueue('tasks:remove', {'taskId': task.taskId});
+    }
+  }
+
+  Future<void> saveEvent(CalendarEvent event) async {
+    final identity = state.identity;
+    if (identity == null) return;
+    final next = [...state.events];
+    final index = next.indexWhere((item) => item.eventId == event.eventId);
+    if (index >= 0) {
+      next[index] = event;
+    } else {
+      next.add(event);
+    }
+    next.sort((a, b) => a.startAt.compareTo(b.startAt));
+    state = state.copyWith(events: next);
+    await meta.put('events', next.map((e) => e.toMap()).toList());
+    try {
+      await api.mutation('events:upsert', {...identity.auth, 'event': event.serverPayload()});
+    } catch (_) {
+      await _enqueue('events:upsert', {'event': event.serverPayload()});
+      state = state.copyWith(pendingOps: (meta.get('outbox') as List?)?.length ?? 0);
+    }
+  }
+
+  Future<void> deleteEvent(CalendarEvent event) async {
+    final identity = state.identity;
+    if (identity == null) return;
+    final next = state.events.where((item) => item.eventId != event.eventId).toList();
+    state = state.copyWith(events: next);
+    await meta.put('events', next.map((e) => e.toMap()).toList());
+    try {
+      await api.mutation('events:remove', {...identity.auth, 'eventId': event.eventId});
+    } catch (_) {
+      await _enqueue('events:remove', {'eventId': event.eventId});
+      state = state.copyWith(pendingOps: (meta.get('outbox') as List?)?.length ?? 0);
     }
   }
 
@@ -526,6 +883,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Future<void> signOut() async {
+    _pollTimer?.cancel();
     await secure.deleteAll();
     await local.clear();
     meta.clear();

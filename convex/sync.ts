@@ -9,6 +9,7 @@ import {
   upsertTask,
   type TaskInput,
 } from './lib/taskOps';
+import { removeEvent, toPublicEvent, upsertEvent, type EventInput } from './events';
 
 const taskObject = v.object({
   taskId: v.optional(v.string()),
@@ -56,6 +57,26 @@ const categoryObject = v.object({
   clientUpdatedAt: v.optional(v.number()),
 });
 
+const eventObject = v.object({
+  eventId: v.optional(v.string()),
+  title: v.string(),
+  description: v.optional(v.string()),
+  startAt: v.number(),
+  endAt: v.optional(v.number()),
+  allDay: v.optional(v.boolean()),
+  location: v.optional(v.string()),
+  color: v.optional(v.string()),
+  timezone: v.optional(v.string()),
+  recurrence: v.optional(v.object({
+    frequency: v.union(v.literal('daily'), v.literal('weekly'), v.literal('monthly'), v.literal('yearly')),
+    interval: v.number(),
+    daysOfWeek: v.optional(v.array(v.number())),
+    endAt: v.optional(v.number()),
+    count: v.optional(v.number()),
+  })),
+  clientUpdatedAt: v.optional(v.number()),
+});
+
 const op = v.object({
   opId: v.string(),
   type: v.union(
@@ -64,11 +85,15 @@ const op = v.object({
     v.literal('task.remove'),
     v.literal('category.upsert'),
     v.literal('category.remove'),
+    v.literal('event.upsert'),
+    v.literal('event.remove'),
   ),
   task: v.optional(taskObject),
   category: v.optional(categoryObject),
+  event: v.optional(eventObject),
   taskId: v.optional(v.string()),
   categoryId: v.optional(v.string()),
+  eventId: v.optional(v.string()),
   completed: v.optional(v.boolean()),
 });
 
@@ -79,7 +104,7 @@ export const pull = query({
     const cursor = Math.max(0, Math.floor(args.cursor ?? 0));
     const limit = Math.max(1, Math.min(200, args.limit ?? 100));
 
-    const [tasks, categories, focus] = await Promise.all([
+    const [tasks, categories, focus, eventRows] = await Promise.all([
       ctx.db
         .query('tasks')
         .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId).gt('seq', cursor))
@@ -95,6 +120,11 @@ export const pull = query({
         .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId).gt('seq', cursor))
         .order('asc')
         .take(limit),
+      ctx.db
+        .query('events')
+        .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId).gt('seq', cursor))
+        .order('asc')
+        .take(limit),
     ]);
 
     const prefs = await ctx.db
@@ -106,6 +136,7 @@ export const pull = query({
       ...tasks.map((item: any) => item.seq),
       ...categories.map((item: any) => item.seq),
       ...focus.map((item: any) => item.seq),
+      ...eventRows.map((item: any) => item.seq),
     ];
     const nextCursor = allSeq.length > 0 ? Math.max(...allSeq) : cursor;
 
@@ -113,7 +144,10 @@ export const pull = query({
       cursor: nextCursor,
       serverTime: Date.now(),
       hasMore:
-        tasks.length === limit || categories.length === limit || focus.length === limit,
+        tasks.length === limit ||
+        categories.length === limit ||
+        focus.length === limit ||
+        eventRows.length === limit,
       tasks: tasks.map(toPublicTask),
       categories: categories.map((item: any) => ({
         categoryId: item.categoryId,
@@ -138,6 +172,7 @@ export const pull = query({
         seq: item.seq,
         deletedAt: item.deletedAt,
       })),
+      events: eventRows.map(toPublicEvent),
       preferences: prefs
         ? {
             pushEnabled: prefs.pushEnabled,
@@ -151,6 +186,7 @@ export const pull = query({
             quietHoursEnd: prefs.quietHoursEnd,
             urgentBypassQuietHours: prefs.urgentBypassQuietHours,
             dailyMotivationTime: prefs.dailyMotivationTime,
+            festivalRegion: prefs.festivalRegion,
             timezone: prefs.timezone,
             defaultReminderMinutes: prefs.defaultReminderMinutes,
             focusMinutes: prefs.focusMinutes ?? 25,
@@ -210,6 +246,12 @@ export const push = mutation({
               version: existing.version + 1,
             });
           }
+        } else if (item.type === 'event.upsert') {
+          if (!item.event) throw new Error('Missing event payload');
+          await upsertEvent(ctx, device, item.event as EventInput);
+        } else if (item.type === 'event.remove') {
+          if (!item.eventId) throw new Error('Missing eventId');
+          await removeEvent(ctx, device, item.eventId);
         }
         await ctx.db.insert('syncOps', {
           workspaceId: device.workspaceId,
@@ -227,5 +269,75 @@ export const push = mutation({
     }
 
     return { results };
+  },
+});
+
+export const snapshot = query({
+  args: authArgs,
+  handler: async (ctx, args) => {
+    const device = await requireDevice(ctx, args);
+    const [tasks, categories, focus, eventRows, prefs] = await Promise.all([
+      ctx.db
+        .query('tasks')
+        .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId))
+        .order('desc')
+        .take(1000),
+      ctx.db
+        .query('categories')
+        .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId))
+        .order('desc')
+        .take(300),
+      ctx.db
+        .query('focusSessions')
+        .withIndex('by_workspace_started', (q: any) => q.eq('workspaceId', device.workspaceId))
+        .order('desc')
+        .take(300),
+      ctx.db
+        .query('events')
+        .withIndex('by_workspace_seq', (q: any) => q.eq('workspaceId', device.workspaceId))
+        .order('desc')
+        .take(1000),
+      ctx.db
+        .query('preferences')
+        .withIndex('by_workspace', (q: any) => q.eq('workspaceId', device.workspaceId))
+        .unique(),
+    ]);
+
+    return {
+      serverTime: Date.now(),
+      tasks: tasks.map(toPublicTask),
+      categories: categories
+        .map((item: any) => ({
+          categoryId: item.categoryId,
+          name: item.name,
+          color: item.color,
+          icon: item.icon,
+          isCustom: item.isCustom,
+          order: item.order,
+          seq: item.seq,
+          version: item.version,
+          deletedAt: item.deletedAt,
+          updatedAt: item.updatedAt,
+        })),
+      focus: focus
+        .map((item: any) => ({
+          sessionId: item.sessionId,
+          taskId: item.taskId,
+          kind: item.kind,
+          startedAt: item.startedAt,
+          endedAt: item.endedAt,
+          plannedMinutes: item.plannedMinutes,
+          completed: item.completed,
+          seq: item.seq,
+          deletedAt: item.deletedAt,
+        })),
+      events: eventRows.map(toPublicEvent),
+      preferences: prefs
+        ? (() => {
+            const { _id, _creationTime, ...rest } = prefs;
+            return rest;
+          })()
+        : null,
+    };
   },
 });

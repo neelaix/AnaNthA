@@ -638,6 +638,94 @@ Future<void> showTaskEditor(BuildContext context, WidgetRef ref, Task? existing)
   );
 }
 
+const Map<String, Color> calendarKindColors = {
+  'task': Brand.lavender,
+  'deadline': Brand.danger,
+  'reminder': Brand.warning,
+  'focus': Color(0xFF14B8A6),
+  'event': Color(0xFF3B82F6),
+  'festival': Color(0xFFEC4899),
+};
+
+const Map<String, String> calendarKindLabels = {
+  'task': 'Tasks',
+  'deadline': 'Deadlines',
+  'reminder': 'Reminders',
+  'focus': 'Focus sessions',
+  'event': 'Events',
+  'festival': 'Festivals',
+};
+
+class _CalEntry {
+  _CalEntry({required this.id, required this.kind, required this.title, required this.date, this.timeLabel, this.sourceId});
+  final String id;
+  final String kind;
+  final String title;
+  final DateTime date;
+  final String? timeLabel;
+  final String? sourceId;
+}
+
+List<_CalEntry> _buildEntries(AppState app) {
+  final entries = <_CalEntry>[];
+  for (final task in app.tasks) {
+    final deadline = task.deadline;
+    if (deadline == null) continue;
+    entries.add(_CalEntry(id: 'task:${task.taskId}', kind: 'task', title: task.title, date: deadline, sourceId: task.taskId));
+    if (!task.completed && (task.priority == 'high' || task.priority == 'urgent')) {
+      entries.add(_CalEntry(
+        id: 'deadline:${task.taskId}',
+        kind: 'deadline',
+        title: '${task.priority == 'urgent' ? 'Urgent' : 'High priority'} deadline',
+        date: deadline,
+        sourceId: task.taskId,
+      ));
+    }
+  }
+  for (final event in app.events) {
+    entries.add(_CalEntry(
+      id: 'event:${event.eventId}',
+      kind: 'event',
+      title: event.title,
+      date: event.startAt,
+      timeLabel: event.allDay ? 'All day' : DateFormat.jm().format(event.startAt),
+      sourceId: event.eventId,
+    ));
+  }
+  for (final session in app.focusSessions) {
+    if (session.kind != 'focus') continue;
+    entries.add(_CalEntry(
+      id: 'focus:${session.sessionId}',
+      kind: 'focus',
+      title: 'Focus · ${session.plannedMinutes}m',
+      date: session.startedAt,
+      timeLabel: DateFormat.jm().format(session.startedAt),
+      sourceId: session.taskId,
+    ));
+  }
+  for (final reminder in app.reminders) {
+    entries.add(_CalEntry(
+      id: 'reminder:${reminder.reminderId}',
+      kind: 'reminder',
+      title: reminder.title,
+      date: reminder.fireAt,
+      timeLabel: DateFormat.jm().format(reminder.fireAt),
+      sourceId: reminder.taskId,
+    ));
+  }
+  for (final festival in app.festivals) {
+    entries.add(_CalEntry(
+      id: 'festival:${festival.id}:${festival.date.toIso8601String()}',
+      kind: 'festival',
+      title: festival.name,
+      date: festival.date,
+      timeLabel: festival.holidayType == 'gazetted' ? 'Public holiday' : null,
+    ));
+  }
+  entries.sort((a, b) => a.date.compareTo(b.date));
+  return entries;
+}
+
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
   @override
@@ -646,10 +734,36 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime selected = DateTime.now();
+  final Set<String> activeKinds = {...calendarKindColors.keys};
+
+  Future<void> _openEventEditor(CalendarEvent? existing, DateTime date) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _EventEditorDialog(
+        controller: ref.read(appControllerProvider.notifier),
+        existing: existing,
+        initialDate: date,
+      ),
+    );
+  }
+
+  void _openEntry(_CalEntry entry) {
+    if (entry.kind == 'event') {
+      final matches = ref.read(appControllerProvider).events.where((e) => e.eventId == entry.sourceId);
+      _openEventEditor(matches.isEmpty ? null : matches.first, entry.date);
+    } else if (entry.kind == 'task' || entry.kind == 'deadline' || entry.kind == 'reminder') {
+      if (entry.sourceId != null && entry.sourceId!.isNotEmpty) {
+        context.go('/tasks?taskId=${entry.sourceId}');
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = ref.watch(appControllerProvider);
+    final controller = ref.read(appControllerProvider.notifier);
+    final entries = _buildEntries(app).where((entry) => activeKinds.contains(entry.kind)).toList();
     final first = DateTime(month.year, month.month, 1);
     final days = DateUtils.getDaysInMonth(month.year, month.month);
     final leading = first.weekday % 7;
@@ -658,15 +772,56 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       cells.add(null);
     }
 
+    final selectedEntries = entries.where((entry) => DateUtils.isSameDay(entry.date, selected)).toList();
+    final grouped = <String, List<_CalEntry>>{};
+    for (final entry in selectedEntries) {
+      grouped.putIfAbsent(entry.kind, () => []).add(entry);
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
       children: [
+        _syncBanner(app, controller),
+        const SizedBox(height: 12),
         Row(
           children: [
             IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month - 1)), icon: const Icon(Icons.chevron_left)),
             Expanded(child: Text(DateFormat('MMMM yyyy').format(month), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge)),
             IconButton(onPressed: () => setState(() => month = DateTime(month.year, month.month + 1)), icon: const Icon(Icons.chevron_right)),
+            IconButton(
+              tooltip: 'New event',
+              onPressed: () => _openEventEditor(null, selected),
+              icon: const Icon(Icons.add_circle_outline, color: Brand.lavender),
+            ),
           ],
+        ),
+        const SizedBox(height: 4),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: calendarKindColors.keys.map((kind) {
+              final active = activeKinds.contains(kind);
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  selected: active,
+                  showCheckmark: false,
+                  avatar: CircleAvatar(backgroundColor: calendarKindColors[kind], radius: 5),
+                  label: Text(calendarKindLabels[kind]!),
+                  labelStyle: TextStyle(fontSize: 11, color: active ? Brand.softWhite : Brand.softWhite.withOpacity(0.5)),
+                  backgroundColor: Colors.white.withOpacity(0.04),
+                  selectedColor: calendarKindColors[kind]!.withOpacity(0.28),
+                  onSelected: (_) => setState(() {
+                    if (active) {
+                      activeKinds.remove(kind);
+                    } else {
+                      activeKinds.add(kind);
+                    }
+                  }),
+                ),
+              );
+            }).toList(),
+          ),
         ),
         const SizedBox(height: 8),
         Row(
@@ -679,47 +834,298 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: cells.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: 0.8),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: 0.78),
           itemBuilder: (context, index) {
             final date = cells[index];
             if (date == null) return const SizedBox.shrink();
-            final dayTasks = app.tasks.where((task) => task.deadline != null && DateUtils.isSameDay(task.deadline, date)).toList();
+            final dayEntries = entries.where((entry) => DateUtils.isSameDay(entry.date, date)).toList();
+            final kinds = dayEntries.map((entry) => entry.kind).toSet().toList();
             final isToday = DateUtils.isSameDay(date, DateTime.now());
-            return Container(
-              margin: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: isToday ? Brand.lavender.withOpacity(0.16) : Colors.white.withOpacity(0.03),
-                borderRadius: BorderRadius.circular(12),
-                border: isToday ? Border.all(color: Brand.lavender.withOpacity(0.6)) : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text('${date.day}', style: TextStyle(fontSize: 13, fontWeight: isToday ? FontWeight.w700 : FontWeight.w400)),
-                  if (dayTasks.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: dayTasks.take(3).map((task) => Container(
-                              width: 4,
-                              height: 4,
-                              margin: const EdgeInsets.symmetric(horizontal: 1),
-                              decoration: BoxDecoration(color: priorityColor(task.priority), shape: BoxShape.circle),
-                            )).toList(),
+            final isSelected = DateUtils.isSameDay(date, selected);
+            return InkWell(
+              onTap: () => setState(() => selected = date),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                margin: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? Brand.lavender.withOpacity(0.22)
+                      : isToday
+                          ? Brand.lavender.withOpacity(0.12)
+                          : Colors.white.withOpacity(0.03),
+                  borderRadius: BorderRadius.circular(12),
+                  border: isSelected
+                      ? Border.all(color: Brand.lavender)
+                      : isToday
+                          ? Border.all(color: Brand.lavender.withOpacity(0.6))
+                          : null,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('${date.day}', style: TextStyle(fontSize: 13, fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w400)),
+                    if (kinds.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 2,
+                          children: kinds.take(4).map((kind) => Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(color: calendarKindColors[kind], shape: BoxShape.circle),
+                              )).toList(),
+                        ),
                       ),
-                    ),
-                ],
+                    if (dayEntries.isNotEmpty)
+                      Text('${dayEntries.length}', style: TextStyle(fontSize: 9, color: Brand.softWhite.withOpacity(0.55))),
+                  ],
+                ),
               ),
             );
           },
         ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: calendarKindColors.keys.map((kind) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: calendarKindColors[kind], shape: BoxShape.circle)),
+                  const SizedBox(width: 5),
+                  Text(calendarKindLabels[kind]!, style: TextStyle(fontSize: 11, color: Brand.softWhite.withOpacity(0.6))),
+                ],
+              )).toList(),
+        ),
         const SizedBox(height: 18),
-        const SectionTitle(title: 'Upcoming'),
-        ...app.tasks.where((task) => !task.completed && task.deadline != null).take(12).map((task) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _TaskTile(task: task),
-            )),
+        SectionTitle(title: DateFormat('EEEE, MMM d').format(selected)),
+        if (grouped.isEmpty)
+          GlassCard(child: Text('Nothing scheduled. Tap + to add an event.', style: TextStyle(color: Brand.softWhite.withOpacity(0.6))))
+        else
+          ...grouped.entries.expand((group) => [
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 4),
+                  child: Row(
+                    children: [
+                      Container(width: 8, height: 8, decoration: BoxDecoration(color: calendarKindColors[group.key], shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      Text(calendarKindLabels[group.key] ?? group.key, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    ],
+                  ),
+                ),
+                ...group.value.map((entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GlassCard(
+                        padding: const EdgeInsets.all(12),
+                        child: InkWell(
+                          onTap: () => _openEntry(entry),
+                          child: Row(
+                            children: [
+                              Container(width: 3, height: 32, decoration: BoxDecoration(color: calendarKindColors[entry.kind], borderRadius: BorderRadius.circular(4))),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(entry.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                    if (entry.timeLabel != null)
+                                      Text(entry.timeLabel!, style: TextStyle(fontSize: 11, color: Brand.softWhite.withOpacity(0.5))),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right, size: 18, color: Brand.softWhite.withOpacity(0.3)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )),
+              ]),
+      ],
+    );
+  }
+
+  Widget _syncBanner(AppState app, AppController controller) {
+    final offline = !app.online;
+    final label = offline
+        ? 'Offline — changes will sync when you reconnect'
+        : app.syncing
+            ? 'Syncing changes…'
+            : app.pendingOps > 0
+                ? '${app.pendingOps} change(s) pending'
+                : 'Synced${app.lastSyncedAt != null ? ' · ${DateFormat.Hm().format(app.lastSyncedAt!)}' : ''}';
+    return InkWell(
+      onTap: controller.refresh,
+      borderRadius: BorderRadius.circular(12),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(offline ? Icons.cloud_off : app.syncing ? Icons.sync : Icons.cloud_done, size: 16, color: offline ? Brand.warning : Brand.success),
+            const SizedBox(width: 8),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 12, color: Brand.softWhite.withOpacity(0.7)))),
+            if (app.categories.isNotEmpty)
+              Text('${app.categories.length} categories', style: TextStyle(fontSize: 10, color: Brand.softWhite.withOpacity(0.35))),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EventEditorDialog extends StatefulWidget {
+  const _EventEditorDialog({required this.controller, this.existing, required this.initialDate});
+  final AppController controller;
+  final CalendarEvent? existing;
+  final DateTime initialDate;
+
+  @override
+  State<_EventEditorDialog> createState() => _EventEditorDialogState();
+}
+
+class _EventEditorDialogState extends State<_EventEditorDialog> {
+  late final TextEditingController titleController;
+  late final TextEditingController locationController;
+  late final TextEditingController descriptionController;
+  late DateTime date;
+  late TimeOfDay start;
+  TimeOfDay? end;
+  late bool allDay;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    titleController = TextEditingController(text: existing?.title ?? '');
+    locationController = TextEditingController(text: existing?.location ?? '');
+    descriptionController = TextEditingController(text: existing?.description ?? '');
+    date = existing?.startAt ?? widget.initialDate;
+    start = TimeOfDay.fromDateTime(existing?.startAt ?? DateTime(date.year, date.month, date.day, 9));
+    end = existing?.endAt != null ? TimeOfDay.fromDateTime(existing!.endAt!) : null;
+    allDay = existing?.allDay ?? false;
+  }
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    locationController.dispose();
+    descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => date = picked);
+  }
+
+  Future<void> _pickTime(bool isStart) async {
+    final picked = await showTimePicker(context: context, initialTime: isStart ? start : (end ?? start));
+    if (picked == null) return;
+    setState(() {
+      if (isStart) {
+        start = picked;
+      } else {
+        end = picked;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (titleController.text.trim().isEmpty) return;
+    final startAt = allDay
+        ? DateTime(date.year, date.month, date.day)
+        : DateTime(date.year, date.month, date.day, start.hour, start.minute);
+    DateTime? endAt;
+    if (!allDay && end != null) {
+      endAt = DateTime(date.year, date.month, date.day, end!.hour, end!.minute);
+    }
+    final event = CalendarEvent(
+      eventId: widget.existing?.eventId ?? const Uuid().v4(),
+      title: titleController.text.trim(),
+      description: descriptionController.text.trim().isEmpty ? null : descriptionController.text.trim(),
+      startAt: startAt,
+      endAt: endAt,
+      allDay: allDay,
+      location: locationController.text.trim().isEmpty ? null : locationController.text.trim(),
+      color: widget.existing?.color,
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await widget.controller.saveEvent(event);
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete() async {
+    final existing = widget.existing;
+    if (existing == null) return;
+    await widget.controller.deleteEvent(existing);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Brand.surface,
+      title: Text(widget.existing == null ? 'New event' : 'Edit event'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleController, decoration: const InputDecoration(labelText: 'Title')),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.event, size: 16),
+                    label: Text(DateFormat.yMMMd().format(date)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (!allDay)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickTime(true),
+                      icon: const Icon(Icons.schedule, size: 16),
+                      label: Text(start.format(context)),
+                    ),
+                  ),
+              ],
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('All day'),
+              value: allDay,
+              onChanged: (value) => setState(() => allDay = value),
+            ),
+            if (!allDay)
+              Row(
+                children: [
+                  Text('End', style: TextStyle(color: Brand.softWhite.withOpacity(0.6))),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => _pickTime(false),
+                    child: Text(end == null ? 'Set end time' : end!.format(context)),
+                  ),
+                  if (end != null)
+                    IconButton(onPressed: () => setState(() => end = null), icon: const Icon(Icons.close, size: 16)),
+                ],
+              ),
+            TextField(controller: locationController, decoration: const InputDecoration(labelText: 'Location')),
+            const SizedBox(height: 10),
+            TextField(controller: descriptionController, maxLines: 3, decoration: const InputDecoration(labelText: 'Description')),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.existing != null)
+          TextButton(onPressed: _delete, child: const Text('Delete', style: TextStyle(color: Brand.danger))),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _save, child: const Text('Save')),
       ],
     );
   }

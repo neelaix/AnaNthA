@@ -26,6 +26,7 @@ export async function pushPreferences(partial: Partial<Settings>): Promise<void>
     urgentBypassQuietHours?: boolean;
     dailyMotivationTime?: string;
     defaultReminderMinutes?: number;
+    festivalRegion?: string;
   } = {
     workspaceId: identity.workspaceId,
     deviceId: identity.deviceId,
@@ -50,6 +51,9 @@ export async function pushPreferences(partial: Partial<Settings>): Promise<void>
   }
   if (partial.defaultReminderMinutes !== undefined) {
     payload.defaultReminderMinutes = partial.defaultReminderMinutes;
+  }
+  if (partial.festivalRegion !== undefined) {
+    payload.festivalRegion = partial.festivalRegion;
   }
 
   try {

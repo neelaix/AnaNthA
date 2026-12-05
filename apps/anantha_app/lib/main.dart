@@ -158,14 +158,38 @@ Future<void> main() async {
 
 final notificationServiceProvider = Provider<NotificationService>((ref) => NotificationService());
 
-class AnanthaApp extends ConsumerWidget {
+class AnanthaApp extends ConsumerStatefulWidget {
   const AnanthaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AnanthaApp> createState() => _AnanthaAppState();
+}
+
+class _AnanthaAppState extends ConsumerState<AnanthaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appControllerProvider.notifier).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
-      title: 'ANAṆTHA',
+      title: 'ANA�1+THA',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       routerConfig: router,
@@ -270,6 +294,7 @@ class NotificationService {
       // When the app is open in foreground, FCM does not show a notification
       // by default — we display it via flutter_local_notifications.
       FirebaseMessaging.onMessage.listen((message) {
+        controller.refresh();
         final notification = message.notification;
         final title = notification?.title ?? message.data['title']?.toString();
         final body = notification?.body ?? message.data['body']?.toString();

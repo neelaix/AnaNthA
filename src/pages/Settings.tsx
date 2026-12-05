@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Checkbox from '../components/ui/Checkbox';
+import { pushPreferences } from '../utils/preferences';
 import {
   exportToJSON,
   exportToCSV,
@@ -17,7 +18,7 @@ import {
 
 const Settings: React.FC = () => {
   const { getTasks, getCategories, importData } = useTasks();
-  const { soundEnabled, notificationsEnabled, updateSettings } = useSettings();
+  const { soundEnabled, notificationsEnabled, festivalRegion, updateSettings } = useSettings();
   const [exportMessage, setExportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [importMessage, setImportMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,6 +164,43 @@ const Settings: React.FC = () => {
                   onChange={(e) => updateSettings({ notificationsEnabled: e.target.checked })}
                 />
               </div>
+            </div>
+
+            <div className="border-t border-midnight-200 dark:border-midnight-800 pt-4">
+              <p className="font-medium text-midnight-900 dark:text-midnight-50 mb-1">
+                Festival Region
+              </p>
+              <p className="text-sm text-midnight-600 dark:text-midnight-400 mb-3">
+                Highlight regional holidays in your calendar
+              </p>
+              <select
+                className="input-field"
+                value={festivalRegion ?? ''}
+                onChange={(e) => {
+                  const value = e.target.value || undefined;
+                  updateSettings({ festivalRegion: value });
+                  void pushPreferences({ festivalRegion: value });
+                }}
+              >
+                <option value="">All India</option>
+                <option value="AP">Andhra Pradesh</option>
+                <option value="AS">Assam</option>
+                <option value="BR">Bihar</option>
+                <option value="DL">Delhi</option>
+                <option value="GJ">Gujarat</option>
+                <option value="HR">Haryana</option>
+                <option value="JH">Jharkhand</option>
+                <option value="KA">Karnataka</option>
+                <option value="KL">Kerala</option>
+                <option value="MH">Maharashtra</option>
+                <option value="OD">Odisha</option>
+                <option value="PB">Punjab</option>
+                <option value="RJ">Rajasthan</option>
+                <option value="TN">Tamil Nadu</option>
+                <option value="TS">Telangana</option>
+                <option value="UP">Uttar Pradesh</option>
+                <option value="WB">West Bengal</option>
+              </select>
             </div>
           </div>
         </Card>

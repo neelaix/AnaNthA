@@ -11,7 +11,10 @@
 import type * as analytics from "../analytics.js";
 import type * as categories from "../categories.js";
 import type * as crons from "../crons.js";
+import type * as events from "../events.js";
 import type * as fcm from "../fcm.js";
+import type * as festivals from "../festivals.js";
+import type * as festivalsData from "../festivalsData.js";
 import type * as focus from "../focus.js";
 import type * as http from "../http.js";
 import type * as lib_auth from "../lib/auth.js";
@@ -42,7 +45,10 @@ declare const fullApi: ApiFromModules<{
   analytics: typeof analytics;
   categories: typeof categories;
   crons: typeof crons;
+  events: typeof events;
   fcm: typeof fcm;
+  festivals: typeof festivals;
+  festivalsData: typeof festivalsData;
   focus: typeof focus;
   http: typeof http;
   "lib/auth": typeof lib_auth;

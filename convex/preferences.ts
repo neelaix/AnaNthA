@@ -59,6 +59,7 @@ export const update = mutation({
     quietHoursEnd: timeString,
     urgentBypassQuietHours: v.optional(v.boolean()),
     dailyMotivationTime: timeString,
+    festivalRegion: v.optional(v.string()),
     timezone: v.optional(v.string()),
     defaultReminderMinutes: v.optional(v.number()),
     vibration: v.optional(v.boolean()),
@@ -86,6 +87,7 @@ export const update = mutation({
           quietHoursEnd: existing.quietHoursEnd,
           urgentBypassQuietHours: existing.urgentBypassQuietHours,
           dailyMotivationTime: existing.dailyMotivationTime,
+          festivalRegion: existing.festivalRegion,
           timezone: existing.timezone,
           defaultReminderMinutes: existing.defaultReminderMinutes,
           vibration: existing.vibration,
@@ -111,6 +113,10 @@ export const update = mutation({
         args.dailyMotivationTime,
         base.dailyMotivationTime,
       ),
+      festivalRegion:
+        args.festivalRegion === undefined
+          ? (base as any).festivalRegion
+          : args.festivalRegion.slice(0, 8).toUpperCase() || undefined,
       timezone: sanitizeTimezone(args.timezone, base.timezone),
       defaultReminderMinutes: Math.max(
         1,

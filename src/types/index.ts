@@ -54,6 +54,28 @@ export interface Task {
   reminder?: ReminderConfig;
 }
 
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description?: string;
+  startAt: Date;
+  endAt?: Date;
+  allDay: boolean;
+  location?: string;
+  color?: string;
+  updatedAt: Date;
+}
+
+export interface Festival {
+  id: string;
+  name: string;
+  type: 'national' | 'religious' | 'regional' | 'observance';
+  religion?: string;
+  holidayType: 'gazetted' | 'restricted' | 'observance';
+  regions?: string[];
+  date: string;
+}
+
 export interface Category {
   id: string;
   name: string;
@@ -114,6 +136,7 @@ export interface Settings {
   urgentBypassQuietHours: boolean;
   dailyMotivationTime: string;
   defaultReminderMinutes: number;
+  festivalRegion?: string;
 }
 
 export interface AppState {

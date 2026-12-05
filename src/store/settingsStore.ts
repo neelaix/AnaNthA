@@ -29,6 +29,7 @@ const defaultSettings: Settings = {
   urgentBypassQuietHours: true,
   dailyMotivationTime: '08:00',
   defaultReminderMinutes: 30,
+  festivalRegion: undefined,
 };
 
 export const useSettingsStore = create<SettingsState>()(

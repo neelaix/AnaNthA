@@ -1,5 +1,5 @@
 import { v } from 'convex/values';
-import { internalMutation, mutation } from './_generated/server';
+import { internalMutation, mutation, query } from './_generated/server';
 import { authArgs, requireDevice } from './lib/auth';
 import {
   CLAIM_BATCH_SIZE,
@@ -199,6 +199,30 @@ export const removeTasks = mutation({
       cancelled += await cancelPendingForTask(ctx, device.workspaceId, taskId);
     }
     return { cancelled };
+  },
+});
+
+export const list = query({
+  args: { ...authArgs, limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const device = await requireDevice(ctx, args);
+    const limit = Math.max(1, Math.min(500, args.limit ?? 200));
+    const rows = await ctx.db
+      .query('reminders')
+      .withIndex('by_workspace', (q: any) => q.eq('workspaceId', device.workspaceId))
+      .take(limit);
+    return rows
+      .filter((item: any) => item.status === 'pending')
+      .map((item: any) => ({
+        reminderId: item._id,
+        taskId: item.taskId,
+        category: item.category,
+        title: item.title,
+        body: item.body,
+        fireAt: item.fireAt,
+        priority: item.priority,
+      }))
+      .sort((a: any, b: any) => a.fireAt - b.fireAt);
   },
 });
 

@@ -169,6 +169,30 @@ export default defineSchema({
     .index('by_workspace_category', ['workspaceId', 'categoryId'])
     .index('by_workspace_seq', ['workspaceId', 'seq']),
 
+  events: defineTable({
+    workspaceId: v.string(),
+    eventId: v.string(),
+    title: v.string(),
+    description: v.optional(v.string()),
+    startAt: v.number(),
+    endAt: v.optional(v.number()),
+    allDay: v.boolean(),
+    location: v.optional(v.string()),
+    color: v.optional(v.string()),
+    timezone: v.string(),
+    recurrence: v.optional(recurrence),
+    seq: v.number(),
+    version: v.number(),
+    deletedAt: v.optional(v.number()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    createdByDeviceId: v.optional(v.string()),
+    updatedByDeviceId: v.optional(v.string()),
+  })
+    .index('by_workspace_event', ['workspaceId', 'eventId'])
+    .index('by_workspace_seq', ['workspaceId', 'seq'])
+    .index('by_workspace_start', ['workspaceId', 'startAt']),
+
   focusSessions: defineTable({
     workspaceId: v.string(),
     sessionId: v.string(),
@@ -268,6 +292,7 @@ export default defineSchema({
     quietHoursEnd: v.string(),
     urgentBypassQuietHours: v.boolean(),
     dailyMotivationTime: v.string(),
+    festivalRegion: v.optional(v.string()),
     timezone: v.string(),
     defaultReminderMinutes: v.number(),
     focusMinutes: v.optional(v.number()),

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { Task, Category, Priority, RecurrenceFrequency } from '../types';
-import { generateRecurrenceInstances } from '../utils/recurrence';
+import { Task, Category, Priority } from '../types';
+import { emitOp, newOpId } from '../sync/opSink';
+import { toRemoteCategory, toRemoteTask } from '../sync/mapping';
 
 interface TaskState {
   tasks: Task[];
@@ -29,6 +30,7 @@ interface TaskState {
   // Utility
   importData: (tasks: Task[], categories: Category[]) => void;
   clearAll: () => void;
+  applyRemote: (tasks: Task[], categories: Category[]) => void;
 }
 
 const defaultCategories: Category[] = [
@@ -49,7 +51,10 @@ export const useTaskStore = create<TaskState>()(
 
       // Task actions
       addTask: (taskData) => {
-        const id = `task-${Date.now()}`;
+        const id =
+          typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : `task-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const now = new Date();
         const newTask: Task = {
           ...taskData,
@@ -62,6 +67,12 @@ export const useTaskStore = create<TaskState>()(
         set((state) => ({
           tasks: [...state.tasks, newTask],
         }));
+        emitOp({
+          opId: newOpId(),
+          type: 'task.upsert',
+          task: toRemoteTask(newTask),
+          taskId: id,
+        });
       },
 
       updateTask: (id, updates) => {
@@ -72,12 +83,22 @@ export const useTaskStore = create<TaskState>()(
               : task
           ),
         }));
+        const updated = get().tasks.find((task) => task.id === id);
+        if (updated) {
+          emitOp({
+            opId: newOpId(),
+            type: 'task.upsert',
+            task: toRemoteTask(updated),
+            taskId: id,
+          });
+        }
       },
 
       deleteTask: (id) => {
         set((state) => ({
           tasks: state.tasks.filter((task) => task.id !== id),
         }));
+        emitOp({ opId: newOpId(), type: 'task.remove', taskId: id });
       },
 
       completeTask: (id) => {
@@ -93,6 +114,15 @@ export const useTaskStore = create<TaskState>()(
               : task
           ),
         }));
+        const updated = get().tasks.find((task) => task.id === id);
+        if (updated) {
+          emitOp({
+            opId: newOpId(),
+            type: 'task.upsert',
+            task: toRemoteTask(updated),
+            taskId: id,
+          });
+        }
       },
 
       getTasks: () => get().tasks,
@@ -137,7 +167,10 @@ export const useTaskStore = create<TaskState>()(
 
       // Category actions
       addCategory: (categoryData) => {
-        const id = `cat-${Date.now()}`;
+        const id =
+          typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : `cat-${Date.now()}`;
         const newCategory: Category = {
           ...categoryData,
           id,
@@ -146,6 +179,12 @@ export const useTaskStore = create<TaskState>()(
         set((state) => ({
           categories: [...state.categories, newCategory],
         }));
+        emitOp({
+          opId: newOpId(),
+          type: 'category.upsert',
+          category: toRemoteCategory(newCategory),
+          categoryId: id,
+        });
       },
 
       updateCategory: (id, updates) => {
@@ -154,9 +193,19 @@ export const useTaskStore = create<TaskState>()(
             cat.id === id ? { ...cat, ...updates } : cat
           ),
         }));
+        const updated = get().categories.find((cat) => cat.id === id);
+        if (updated) {
+          emitOp({
+            opId: newOpId(),
+            type: 'category.upsert',
+            category: toRemoteCategory(updated),
+            categoryId: id,
+          });
+        }
       },
 
       deleteCategory: (id) => {
+        const moved = get().tasks.filter((task) => task.category === id);
         set((state) => ({
           categories: state.categories.filter((cat) => cat.id !== id),
           // Move tasks from deleted category to "Personal"
@@ -164,6 +213,15 @@ export const useTaskStore = create<TaskState>()(
             task.category === id ? { ...task, category: 'personal' } : task
           ),
         }));
+        emitOp({ opId: newOpId(), type: 'category.remove', categoryId: id });
+        for (const task of moved) {
+          emitOp({
+            opId: newOpId(),
+            type: 'task.upsert',
+            task: toRemoteTask({ ...task, category: 'personal', updatedAt: new Date() }),
+            taskId: task.id,
+          });
+        }
       },
 
       getCategories: () => get().categories,
@@ -195,6 +253,21 @@ export const useTaskStore = create<TaskState>()(
         set({
           tasks: [],
           categories: defaultCategories,
+        });
+      },
+
+      applyRemote: (remoteTasks, remoteCategories) => {
+        set((state) => {
+          const taskMap = new Map(state.tasks.map((task) => [task.id, task]));
+          for (const task of remoteTasks) taskMap.set(task.id, task);
+
+          const categoryMap = new Map(state.categories.map((cat) => [cat.id, cat]));
+          for (const category of remoteCategories) categoryMap.set(category.id, category);
+
+          return {
+            tasks: Array.from(taskMap.values()),
+            categories: Array.from(categoryMap.values()),
+          };
         });
       },
     }),

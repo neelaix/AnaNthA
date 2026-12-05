@@ -15,17 +15,19 @@ import {
 } from 'date-fns';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Button from '../ui/Button';
-import { Task } from '../../types';
 import { cn } from '../../utils/cn';
+import type { CalendarItem } from '../../calendar/types';
+import { CALENDAR_COLORS, CALENDAR_LABELS, CALENDAR_KINDS } from '../../calendar/types';
+import { itemsForDate, alpha } from '../../calendar/utils';
 
 interface MonthlyCalendarProps {
-  tasks: Task[];
+  items: CalendarItem[];
   onDateClick: (date: Date) => void;
   selectedDate?: Date;
 }
 
 const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
-  tasks,
+  items,
   onDateClick,
   selectedDate,
 }) => {
@@ -35,40 +37,10 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
   const monthEnd = endOfMonth(currentMonth);
   const calendarStart = startOfWeek(monthStart);
   const calendarEnd = endOfWeek(monthEnd);
-
   const days = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
-  const weeks = [];
-  for (let i = 0; i < days.length; i += 7) {
-    weeks.push(days.slice(i, i + 7));
-  }
 
-  const getTasksForDate = (date: Date): Task[] => {
-    return tasks.filter((task) => {
-      if (!task.deadline) return false;
-      const taskDate = new Date(task.deadline);
-      return isSameDay(taskDate, date);
-    });
-  };
-
-  const getPendingTasksForDate = (date: Date): number => {
-    return getTasksForDate(date).filter((t) => !t.completed).length;
-  };
-
-  const getCompletedTasksForDate = (date: Date): number => {
-    return getTasksForDate(date).filter((t) => t.completed).length;
-  };
-
-  const goToPreviousMonth = () => {
-    setCurrentMonth(subMonths(currentMonth, 1));
-  };
-
-  const goToNextMonth = () => {
-    setCurrentMonth(addMonths(currentMonth, 1));
-  };
-
-  const goToToday = () => {
-    setCurrentMonth(new Date());
-  };
+  const weeks: Date[][] = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
 
   const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -79,17 +51,15 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
       transition={{ duration: 0.5 }}
       className="bg-white dark:bg-midnight-900 rounded-2xl shadow-glass border border-midnight-200 dark:border-midnight-800 p-6 overflow-hidden"
     >
-      {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <motion.button
-          onClick={goToPreviousMonth}
+          onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           className="p-2 rounded-lg hover:bg-midnight-100 dark:hover:bg-midnight-800 transition-colors"
         >
           <ChevronLeft className="w-5 h-5 text-midnight-700 dark:text-midnight-300" />
         </motion.button>
-
         <div className="text-center flex-1">
           <h2 className="text-2xl font-bold text-midnight-900 dark:text-midnight-50">
             {format(currentMonth, 'MMMM')}
@@ -98,9 +68,8 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
             {format(currentMonth, 'yyyy')}
           </p>
         </div>
-
         <motion.button
-          onClick={goToNextMonth}
+          onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
           className="p-2 rounded-lg hover:bg-midnight-100 dark:hover:bg-midnight-800 transition-colors"
@@ -109,18 +78,12 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
         </motion.button>
       </div>
 
-      {/* Today Button */}
       <div className="flex justify-center mb-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={goToToday}
-        >
+        <Button variant="ghost" size="sm" onClick={() => setCurrentMonth(new Date())}>
           Today
         </Button>
       </div>
 
-      {/* Weekday Headers */}
       <div className="grid grid-cols-7 gap-2 mb-4">
         {weekDays.map((day) => (
           <div
@@ -132,7 +95,6 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
         ))}
       </div>
 
-      {/* Calendar Grid */}
       <div className="space-y-2">
         {weeks.map((week, weekIndex) => (
           <motion.div
@@ -146,9 +108,8 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
               const isCurrentMonth = isSameMonth(day, currentMonth);
               const isSelectedDay = selectedDate && isSameDay(day, selectedDate);
               const isTodayDate = isToday(day);
-              const pendingTasks = getPendingTasksForDate(day);
-              const completedTasks = getCompletedTasksForDate(day);
-              const totalTasks = pendingTasks + completedTasks;
+              const dayItems = itemsForDate(items, day);
+              const kinds = Array.from(new Set(dayItems.map((item) => item.kind)));
 
               return (
                 <motion.button
@@ -157,35 +118,32 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.95 }}
                   className={cn(
-                    'aspect-square rounded-lg p-2 transition-all duration-200 flex flex-col items-center justify-start text-xs font-medium relative',
+                    'aspect-square rounded-lg p-1.5 transition-all duration-200 flex flex-col items-center justify-start text-xs font-medium relative',
                     isSelectedDay
                       ? 'bg-gradient-to-br from-lavender-600 to-midnight-700 text-white ring-2 ring-lavender-400'
                       : isCurrentMonth
-                      ? isTodayDate
-                        ? 'bg-midnight-100 dark:bg-midnight-800 text-midnight-900 dark:text-midnight-50 border-2 border-lavender-600'
-                        : 'bg-midnight-100 dark:bg-midnight-800 text-midnight-900 dark:text-midnight-50 hover:bg-midnight-200 dark:hover:bg-midnight-700'
-                      : 'bg-transparent text-midnight-300 dark:text-midnight-700'
+                        ? isTodayDate
+                          ? 'bg-midnight-100 dark:bg-midnight-800 text-midnight-900 dark:text-midnight-50 border-2 border-lavender-600'
+                          : 'bg-midnight-100 dark:bg-midnight-800 text-midnight-900 dark:text-midnight-50 hover:bg-midnight-200 dark:hover:bg-midnight-700'
+                        : 'bg-transparent text-midnight-300 dark:text-midnight-700',
                   )}
                 >
-                  {/* Date Number */}
                   <span className="font-semibold">{format(day, 'd')}</span>
-
-                  {/* Task Indicators */}
-                  {isCurrentMonth && totalTasks > 0 && (
-                    <div className="mt-1 flex gap-0.5">
-                      {pendingTasks > 0 && (
-                        <div className="w-1.5 h-1.5 rounded-full bg-amber-500" title={`${pendingTasks} pending`} />
-                      )}
-                      {completedTasks > 0 && (
-                        <div className="w-1.5 h-1.5 rounded-full bg-green-500" title={`${completedTasks} completed`} />
-                      )}
+                  {isCurrentMonth && dayItems.length > 0 && (
+                    <div className="mt-1 flex flex-wrap justify-center gap-0.5 max-w-full">
+                      {kinds.slice(0, 4).map((kind) => (
+                        <span
+                          key={kind}
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ backgroundColor: CALENDAR_COLORS[kind] }}
+                          title={CALENDAR_LABELS[kind]}
+                        />
+                      ))}
                     </div>
                   )}
-
-                  {/* Task Count Badge */}
-                  {isCurrentMonth && totalTasks > 0 && (
-                    <span className="text-xs mt-1 px-1.5 py-0.5 rounded bg-midnight-200 dark:bg-midnight-700 text-midnight-700 dark:text-midnight-200 font-semibold">
-                      {totalTasks}
+                  {isCurrentMonth && dayItems.length > 0 && (
+                    <span className="text-[10px] mt-0.5 px-1 rounded bg-midnight-200 dark:bg-midnight-700 text-midnight-700 dark:text-midnight-200 font-semibold">
+                      {dayItems.length}
                     </span>
                   )}
                 </motion.button>
@@ -195,17 +153,15 @@ const MonthlyCalendar: React.FC<MonthlyCalendarProps> = ({
         ))}
       </div>
 
-      {/* Legend */}
-      <div className="flex items-center justify-center gap-6 mt-6 pt-6 border-t border-midnight-200 dark:border-midnight-800 text-xs">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-amber-500" />
-          <span className="text-midnight-600 dark:text-midnight-400">Pending</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-green-500" />
-          <span className="text-midnight-600 dark:text-midnight-400">Completed</span>
-        </div>
+      <div className="flex flex-wrap items-center justify-center gap-4 mt-6 pt-6 border-t border-midnight-200 dark:border-midnight-800 text-xs">
+        {CALENDAR_KINDS.map((kind) => (
+          <div key={kind} className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CALENDAR_COLORS[kind] }} />
+            <span className="text-midnight-600 dark:text-midnight-400">{CALENDAR_LABELS[kind]}</span>
+          </div>
+        ))}
       </div>
+      <div className="sr-only" aria-hidden style={{ background: alpha(CALENDAR_COLORS.task, 0.2) }} />
     </motion.div>
   );
 };

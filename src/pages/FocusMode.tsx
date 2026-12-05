@@ -7,6 +7,7 @@ import { useSettings } from '../hooks/useSettings';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
+import { recordFocusSession } from '../sync/engine';
 
 const FocusMode: React.FC = () => {
   const [workDuration, setWorkDuration] = useState(25);
@@ -17,8 +18,9 @@ const FocusMode: React.FC = () => {
   const pomodoro = usePomodoro(
     workDuration,
     breakDuration,
-    (sessions) => {
+    () => {
       playSound();
+      void recordFocusSession(workDuration, selectedTaskId ?? undefined, true);
     }
   );
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotifications } from '../../hooks/useNotifications';
 import { NotificationBell } from '../notifications';
+import SyncStatus from '../sync/SyncStatus';
 import { Moon, Sun, Settings, Menu } from 'lucide-react';
 import Button from '../ui/Button';
 
@@ -50,6 +51,7 @@ const Header: React.FC<HeaderProps> = ({ onToggleMobileSidebar, onNavigate }) =>
         </div>
 
         <div className="flex items-center gap-3">
+          <SyncStatus />
           <NotificationBell
             unreadCount={unreadCount}
             notifications={notifications}

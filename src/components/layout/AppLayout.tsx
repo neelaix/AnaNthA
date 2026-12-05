@@ -11,6 +11,7 @@ import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DEFAULT_REMINDER_CONFIG } from '../../utils/reminderEngine';
 import { useReminderSync } from '../../hooks/useReminderSync';
 import { useInAppReminders } from '../../hooks/useInAppReminders';
+import { useConvexSync } from '../../hooks/useConvexSync';
 import { convexEnabled } from '../../lib/convex';
 
 const Dashboard  = lazy(() => import('../../pages/Dashboard'));
@@ -68,6 +69,7 @@ const AppLayout: React.FC<AppLayoutProps> = () => {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const openTask = useUIStore((state) => state.openTask);
 
+  useConvexSync();
   useReminderSync();
   useInAppReminders();
 
