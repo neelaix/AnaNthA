@@ -14,6 +14,7 @@ import { DEFAULT_REMINDER_CONFIG } from '../../utils/reminderEngine';
 import { useReminderSync } from '../../hooks/useReminderSync';
 import { useInAppReminders } from '../../hooks/useInAppReminders';
 import { useConvexSync } from '../../hooks/useConvexSync';
+import { usePomodoroDriver } from '../../hooks/usePomodoroDriver';
 import { convexEnabled } from '../../lib/convex';
 
 const Dashboard  = lazy(() => import('../../pages/Dashboard'));
@@ -74,6 +75,7 @@ const AppLayout: React.FC<AppLayoutProps> = () => {
   useConvexSync();
   useReminderSync();
   useInAppReminders();
+  usePomodoroDriver();
 
   useEffect(() => {
     void useWorkspaceStore.getState().ensure();

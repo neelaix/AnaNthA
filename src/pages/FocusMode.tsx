@@ -18,8 +18,6 @@ import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import TiltCard from '../components/visuals/TiltCard';
-import { recordFocusSession } from '../sync/engine';
-import { useCelebrationStore } from '../store/celebrationStore';
 import { pushPreferences } from '../utils/preferences';
 
 const PRESETS = [15, 25, 45, 60, 90];
@@ -41,13 +39,10 @@ const FocusMode: React.FC = () => {
     focusMinutes,
     shortBreakMinutes,
     longBreakMinutes,
-    soundEnabled,
     updateSettings,
   } = useSettings();
   const { getTasks } = useTasks();
-  const celebrate = useCelebrationStore((state) => state.celebrate);
 
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [draftFocus, setDraftFocus] = useState(focusMinutes);
   const [draftShort, setDraftShort] = useState(shortBreakMinutes);
@@ -58,38 +53,16 @@ const FocusMode: React.FC = () => {
   useEffect(() => setDraftLong(longBreakMinutes), [longBreakMinutes]);
 
   const tasks = getTasks().filter((t) => !t.completed);
+
+  const pomodoro = usePomodoro({
+    focusMinutes,
+    shortBreakMinutes,
+    longBreakMinutes,
+  });
+
+  const selectedTaskId = pomodoro.selectedTaskId;
   const selectedTask = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) : null;
-
-  function playSound() {
-    if (!soundEnabled) return;
-    try {
-      const audioContext = new (window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-      oscillator.frequency.value = 720;
-      oscillator.type = 'sine';
-      gainNode.gain.setValueAtTime(0.25, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.6);
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.6);
-    } catch {
-      /* ignore audio errors */
-    }
-  }
-
-  const pomodoro = usePomodoro(
-    { focusMinutes, shortBreakMinutes, longBreakMinutes },
-    (completed) => {
-      playSound();
-      if (completed === 'focus') {
-        celebrate({ kind: 'focus', minutes: focusMinutes });
-        void recordFocusSession(focusMinutes, selectedTaskId ?? undefined, true);
-      }
-    }
-  );
+  const setSelectedTaskId = pomodoro.setSelectedTaskId;
 
   const meta = PHASE_META[pomodoro.phase];
   const progress = pomodoro.progress;
